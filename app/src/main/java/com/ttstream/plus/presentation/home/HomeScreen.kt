@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
+import coil.compose.AsyncImage
 import com.ttstream.plus.core.designsystem.TTColors
 import com.ttstream.plus.core.navigation.Screen
 import com.ttstream.plus.core.ui.components.ChannelLogo
@@ -35,6 +37,8 @@ import com.ttstream.plus.core.ui.components.LoadingIndicator
 import com.ttstream.plus.core.ui.components.TTButton
 import com.ttstream.plus.core.ui.components.TTCard
 import com.ttstream.plus.domain.model.Channel
+import com.ttstream.plus.domain.model.Series
+import com.ttstream.plus.domain.model.VodItem
 
 @Composable
 fun HomeScreen(
@@ -45,39 +49,6 @@ fun HomeScreen(
 
     if (uiState.isLoading) {
         LoadingIndicator()
-        return
-    }
-
-    if (uiState.recentChannels.isEmpty() && uiState.favoriteChannels.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(TTColors.TitaniumBg),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                Text(
-                    "Welcome to TT Stream+",
-                    color = TTColors.TextPrimary,
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    "Add a source to start watching",
-                    color = TTColors.TextSecondary,
-                    fontSize = 16.sp
-                )
-                TTButton(
-                    text = "Add Source",
-                    onClick = {
-                        navController.navigate(Screen.AddSource.route)
-                    }
-                )
-            }
-        }
         return
     }
 
@@ -123,6 +94,64 @@ fun HomeScreen(
                         navController.navigate(Screen.Player.createRoute(channel.id))
                     }
                 )
+            }
+        }
+
+        if (uiState.recentVod.isNotEmpty()) {
+            item {
+                VodRow(
+                    title = "Movies",
+                    vodItems = uiState.recentVod,
+                    onVodClick = { vod ->
+                        navController.navigate(Screen.VodDetail.createRoute(vod.id))
+                    }
+                )
+            }
+        }
+
+        if (uiState.recentSeries.isNotEmpty()) {
+            item {
+                SeriesRow(
+                    title = "Series",
+                    seriesItems = uiState.recentSeries,
+                    onSeriesClick = { series ->
+                        navController.navigate(Screen.SeriesDetail.createRoute(series.id))
+                    }
+                )
+            }
+        }
+
+        if (uiState.recentChannels.isEmpty() && uiState.recentVod.isEmpty() && uiState.recentSeries.isEmpty()) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                    ) {
+                        Text(
+                            "Welcome to TT Stream+",
+                            color = TTColors.TextPrimary,
+                            fontSize = 28.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Add a source to start watching",
+                            color = TTColors.TextSecondary,
+                            fontSize = 16.sp
+                        )
+                        TTButton(
+                            text = "Add Source",
+                            onClick = {
+                                navController.navigate(Screen.AddSource.route)
+                            }
+                        )
+                    }
+                }
             }
         }
     }
@@ -210,6 +239,98 @@ private fun ContentRow(
                             text = channel.name,
                             color = TTColors.TextPrimary,
                             fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VodRow(
+    title: String,
+    vodItems: List<VodItem>,
+    onVodClick: (VodItem) -> Unit
+) {
+    Column {
+        Text(
+            text = title,
+            color = TTColors.TextPrimary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(vodItems) { vod ->
+                TTCard(
+                    modifier = Modifier
+                        .width(120.dp)
+                        .clickable { onVodClick(vod) }
+                ) {
+                    Column {
+                        AsyncImage(
+                            model = vod.posterUrl,
+                            contentDescription = vod.name,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.67f)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = vod.name,
+                            color = TTColors.TextPrimary,
+                            fontSize = 11.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeriesRow(
+    title: String,
+    seriesItems: List<Series>,
+    onSeriesClick: (Series) -> Unit
+) {
+    Column {
+        Text(
+            text = title,
+            color = TTColors.TextPrimary,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            items(seriesItems) { series ->
+                TTCard(
+                    modifier = Modifier
+                        .width(120.dp)
+                        .clickable { onSeriesClick(series) }
+                ) {
+                    Column {
+                        AsyncImage(
+                            model = series.posterUrl,
+                            contentDescription = series.name,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(0.67f)
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = series.name,
+                            color = TTColors.TextPrimary,
+                            fontSize = 11.sp,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )

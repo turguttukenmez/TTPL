@@ -3,9 +3,11 @@ package com.ttstream.plus.presentation.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ttstream.plus.domain.model.Channel
+import com.ttstream.plus.domain.model.Series
 import com.ttstream.plus.domain.model.VodItem
 import com.ttstream.plus.domain.usecase.channel.GetChannelsUseCase
 import com.ttstream.plus.domain.usecase.channel.GetFavoritesUseCase
+import com.ttstream.plus.domain.usecase.vod.GetSeriesUseCase
 import com.ttstream.plus.domain.usecase.vod.GetVodUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,7 @@ data class HomeUiState(
     val recentChannels: List<Channel> = emptyList(),
     val favoriteChannels: List<Channel> = emptyList(),
     val recentVod: List<VodItem> = emptyList(),
+    val recentSeries: List<Series> = emptyList(),
     val error: String? = null
 )
 
@@ -30,7 +33,8 @@ data class HomeUiState(
 class HomeViewModel @Inject constructor(
     private val getChannels: GetChannelsUseCase,
     private val getFavorites: GetFavoritesUseCase,
-    private val getVod: GetVodUseCase
+    private val getVod: GetVodUseCase,
+    private val getSeries: GetSeriesUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -45,14 +49,16 @@ class HomeViewModel @Inject constructor(
             combine(
                 getChannels(),
                 getFavorites(),
-                getVod()
-            ) { channels, favorites, vod ->
+                getVod(),
+                getSeries()
+            ) { channels, favorites, vod, series ->
                 HomeUiState(
                     isLoading = false,
                     featuredChannel = channels.firstOrNull(),
                     recentChannels = channels.take(20),
                     favoriteChannels = favorites.take(10),
-                    recentVod = vod.take(20)
+                    recentVod = vod.take(20),
+                    recentSeries = series.take(20)
                 )
             }.catch { e ->
                 _uiState.update {

@@ -13,9 +13,18 @@ class AddSourceViewModel @Inject constructor(
     private val addSource: AddSourceUseCase
 ) : ViewModel() {
 
-    fun addSource(source: Source) {
+    fun addSource(
+        source: Source,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit
+    ) {
         viewModelScope.launch {
-            addSource.invoke(source)
+            try {
+                addSource.invoke(source)
+                onSuccess()
+            } catch (e: Exception) {
+                onError(e.message ?: "Unknown error")
+            }
         }
     }
 }
