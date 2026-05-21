@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="emerald_primary">#00C896</color>
+    <color name="emerald_dark">#00A876</color>
+    <color name="emerald_light">#00E5A8</color>
+    <color name="titanium_bg">#0D0D0D</color>
+    <color name="titanium_surface">#1A1A1A</color>
+    <color name="titanium_surface2">#242424</color>
+    <color name="titanium_card">#1E2A24</color>
+    <color name="text_primary">#F0F0F0</color>
+    <color name="text_secondary">#9E9E9E</color>
+    <color name="error_red">#FF4E6A</color>
+    <color name="white">#FFFFFF</color>
+    <color name="black">#000000</color>
+</resources>
