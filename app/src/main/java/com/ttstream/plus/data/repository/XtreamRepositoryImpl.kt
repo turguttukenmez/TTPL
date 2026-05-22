@@ -6,84 +6,77 @@ import com.ttstream.plus.data.remote.api.XtreamApi
 import com.ttstream.plus.domain.model.Channel
 import com.ttstream.plus.domain.model.Source
 import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-// Xtream Codes API'si için repository implementasyonu
-// StreamVault referans: tam Xtream entegrasyonu
 @Singleton
 class XtreamRepositoryImpl @Inject constructor(
-    private val channelDao: ChannelDao,
-    private val okHttpClient: OkHttpClient
+    private val channelDao: ChannelDao
 ) {
-    // Dinamik Retrofit instance'ı oluşturur
-    private fun createXtreamApi(baseUrl: String): XtreamApi {
-        val retrofit = Retrofit.Builder()
-            .baseUrl(baseUrl.ensureTrailingSlash())
-            .client(okHttpClient)
-            .addConverterFactory(GsonConverterFactory.create())
-            .build()
-        return retrofit.create(XtreamApi::class.java)
-    }
+    private val okHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .addInterceptor(HttpLoggingInterceptor().apply {
+            level = HttpLoggingInterceptor.Level.NONE
+        })
+        .build()
 
-    // Xtream kaynağından kanalları yükler
     suspend fun loadXtreamChannels(source: Source): Result<Int> {
         return try {
-            val baseUrl = source.url.ensureTrailingSlash()
-            val api = createXtreamApi(baseUrl)
+            val baseUrl = source.url.trimEnd('/') + "/"
+            val retrofit = Retrofit.Builder()
+                .baseUrl(baseUrl)
+                .client(okHttpClient)
+                .addConverterFactory(GsonConverterFactory.create())
+                .build()
+            val api = retrofit.create(XtreamApi::class.java)
 
-            // Önce kategorileri al
-            val categories = api.getLiveCategories(
-                username = source.username,
-                password = source.password
-            )
-
-            // Tüm kategorilerdeki kanalları al
+            val categories = api.getLiveCategories(source.username, source.password)
             val allChannels = mutableListOf<Channel>()
+
             categories.forEach { category ->
                 val streams = api.getLiveStreams(
                     username = source.username,
                     password = source.password,
                     categoryId = category.categoryId
                 )
-
                 streams.forEach { stream ->
-                    val channel = Channel(
-                        sourceId = source.id,
-                        name = stream.name,
-                        streamUrl = "${baseUrl}live/${source.username}/${source.password}/${stream.streamId}.ts",
-                        logoUrl = stream.streamIcon,
-                        groupTitle = category.categoryName,
-                        tvgId = stream.epgChannelId,
-                        sortOrder = allChannels.size
+                    allChannels.add(
+                        Channel(
+                            sourceId = source.id,
+                            name = stream.name,
+                            streamUrl = "${baseUrl}live/${source.username}/${source.password}/${stream.streamId}.ts",
+                            logoUrl = stream.streamIcon ?: "",
+                            groupTitle = category.categoryName,
+                            tvgId = stream.epgChannelId ?: "",
+                            tvgName = stream.name,
+                            sortOrder = allChannels.size
+                        )
                     )
-                    allChannels.add(channel)
                 }
             }
 
-            // Veritabanına kaydet
             channelDao.deleteChannelsBySource(source.id)
-            channelDao.insertChannels(allChannels.map { it.toEntity() })
+            channelDao.insertChannels(allChannels.map { channel ->
+                ChannelEntity(
+                    sourceId = channel.sourceId,
+                    name = channel.name,
+                    streamUrl = channel.streamUrl,
+                    logoUrl = channel.logoUrl,
+                    groupTitle = channel.groupTitle,
+                    tvgId = channel.tvgId,
+                    tvgName = channel.tvgName,
+                    sortOrder = channel.sortOrder
+                )
+            })
 
             Result.success(allChannels.size)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
-
-    private fun Channel.toEntity() = ChannelEntity(
-        sourceId = sourceId,
-        name = name,
-        streamUrl = streamUrl,
-        logoUrl = logoUrl,
-        groupTitle = groupTitle,
-        tvgId = tvgId,
-        tvgName = tvgName,
-        sortOrder = sortOrder
-    )
-
-    private fun String.ensureTrailingSlash(): String =
-        if (endsWith("/")) this else "$this/"
 }

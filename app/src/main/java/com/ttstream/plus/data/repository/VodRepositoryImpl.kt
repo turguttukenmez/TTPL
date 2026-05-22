@@ -1,159 +1,88 @@
 package com.ttstream.plus.data.repository
 
-import com.ttstream.plus.data.local.database.dao.ChannelDao
-import com.ttstream.plus.data.local.database.dao.SourceDao
-import com.ttstream.plus.data.remote.api.XtreamApi
-import com.ttstream.plus.domain.model.Episode
-import com.ttstream.plus.domain.model.Season
-import com.ttstream.plus.domain.model.Series
-import com.ttstream.plus.domain.model.VodItem
+import com.ttstream.plus.data.local.database.dao.SeriesDao
+import com.ttstream.plus.data.local.database.dao.VodDao
+import com.ttstream.plus.data.local.database.entity.EpisodeEntity
+import com.ttstream.plus.data.local.database.entity.SeriesEntity
+import com.ttstream.plus.data.local.database.entity.VodEntity
+import com.ttstream.plus.domain.model.*
 import com.ttstream.plus.domain.repository.VodRepository
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
-import okhttp3.OkHttpClient
-import okhttp3.logging.HttpLoggingInterceptor
-import retrofit2.Retrofit
-import retrofit2.converter.gson.GsonConverterFactory
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class VodRepositoryImpl @Inject constructor(
-    private val sourceDao: SourceDao,
-    private val channelDao: ChannelDao
+    private val vodDao   : VodDao,
+    private val seriesDao: SeriesDao
 ) : VodRepository {
 
-    private val okHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(15, TimeUnit.SECONDS)
-        .addInterceptor(HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.NONE
-        })
-        .build()
-
-    private var cachedVod: List<VodItem> = emptyList()
-    private var cachedSeries: List<Series> = emptyList()
-
-    suspend fun loadAllContent() {
-        val sources = sourceDao.getAllSources().map { it.filter { s -> s.type == "xtream" && s.isActive } }
-        sources.collect { xtreamSources ->
-            xtreamSources.forEach { source ->
-                loadVodFromSource(source)
-                loadSeriesFromSource(source)
-            }
-        }
-    }
-
-    private suspend fun loadVodFromSource(source: com.ttstream.plus.data.local.database.entity.SourceEntity) = coroutineScope {
-        try {
-            val baseUrl = if (source.url.endsWith("/")) source.url else "${source.url}/"
-            val retrofit = Retrofit.Builder()
-                .baseUrl(baseUrl)
-                .client(okHttpClient)
-                .addConverterFactory(GsonConverterFactory.create())
-                .build()
-            val api = retrofit.create(XtreamApi::class.java)
-
-            val categories = api.getVodCategories(source.username, source.password)
-            val allVod = mutableListOf<VodItem>()
-
-            categories.map { category ->
-                async {
-                    try {
-                        api.getVodStreams(
-                            username = source.username,
-                            password = source.password,
-                            categoryId = category.categoryId
-                        ).map { vod ->
-                            VodItem(
-                                id = vod.streamId.toLong(),
-                                sourceId = source.id,
-                                name = vod.name,
-                                streamUrl = "${baseUrl}movie/${source.username}/${source.password}/${vod.streamId}.ts",
-                                posterUrl = vod.streamIcon ?: "",
-                                genre = category.categoryName,
-                                year = "",
-                                rating = vod.rating ?: "",
-                                description = vod.plot ?: ""
-                            )
-                        }
-                    } catch (e: Exception) {
-                        emptyList()
-                    }
-                }
-            }.awaitAll().forEach { vodList ->
-                allVod.addAll(vodList)
-            }
-
-            cachedVod = allVod
-        } catch (e: Exception) {
-        }
-    }
-
-    private suspend fun loadSeriesFromSource(source: com.ttstream.plus.data.local.database.entity.SourceEntity) = coroutineScope {
-        try {
-            val baseUrl = if (source.url.endsWith("/")) source.url else "${source.url}/"
-            val retrofit = Retrofit.Builder()
-                .baseUrl(baseUrl)
-                .client(okHttpClient)
-                .addConverterFactory(GsonConverterFactory.create())
-                .build()
-            val api = retrofit.create(XtreamApi::class.java)
-
-            val categories = api.getVodCategories(source.username, source.password)
-            val allSeries = mutableListOf<Series>()
-
-            categories.map { category ->
-                async {
-                    try {
-                        api.getSeries(
-                            username = source.username,
-                            password = source.password,
-                            categoryId = category.categoryId
-                        ).map { series ->
-                            Series(
-                                id = series.seriesId.toLong(),
-                                sourceId = source.id,
-                                name = series.name,
-                                posterUrl = series.cover ?: "",
-                                genre = category.categoryName,
-                                year = "",
-                                rating = series.rating ?: "",
-                                description = series.plot ?: "",
-                                seasons = emptyList()
-                            )
-                        }
-                    } catch (e: Exception) {
-                        emptyList()
-                    }
-                }
-            }.awaitAll().forEach { seriesList ->
-                allSeries.addAll(seriesList)
-            }
-
-            cachedSeries = allSeries
-        } catch (e: Exception) {
-        }
-    }
-
-    override fun getAllVod(): Flow<List<VodItem>> = flowOf(cachedVod)
+    override fun getAllVod(): Flow<List<VodItem>> =
+        vodDao.getAllVod().map { it.map { e -> e.toDomain() } }
 
     override fun getVodByCategory(category: String): Flow<List<VodItem>> =
-        flowOf(cachedVod.filter { it.genre == category })
+        vodDao.getVodByGenre(category).map { it.map { e -> e.toDomain() } }
 
-    override fun getAllSeries(): Flow<List<Series>> = flowOf(cachedSeries)
+    override fun getContinueWatching(): Flow<List<VodItem>> =
+        vodDao.getContinueWatching().map { it.map { e -> e.toDomain() } }
+
+    override fun getAllSeries(): Flow<List<Series>> =
+        seriesDao.getAllSeries().map { it.map { e -> e.toDomain() } }
 
     override fun searchVod(query: String): Flow<List<VodItem>> =
-        flowOf(cachedVod.filter {
-            it.name.contains(query, ignoreCase = true) ||
-            it.genre.contains(query, ignoreCase = true)
-        })
+        vodDao.searchVod(query).map { it.map { e -> e.toDomain() } }
+
+    override fun searchSeries(query: String): Flow<List<Series>> =
+        seriesDao.searchSeries(query).map { it.map { e -> e.toDomain() } }
+
+    override suspend fun getVodById(id: Long): VodItem? =
+        vodDao.getVodById(id)?.toDomain()
+
+    override suspend fun getSeriesById(id: Long): Series? {
+        val entity   = seriesDao.getSeriesById(id) ?: return null
+        // Bölümleri bir kere çek (suspend context)
+        return entity.toDomain()
+    }
+
+    override suspend fun getEpisodesForSeries(seriesId: Long): List<Episode> =
+        emptyList() // Flow versiyonu aşağıda
+
+    fun getEpisodesFlow(seriesId: Long): Flow<List<Episode>> =
+        seriesDao.getEpisodes(seriesId).map { it.map { e -> e.toDomain() } }
 
     override suspend fun updateWatchPosition(vodId: Long, position: Long) {
+        val watched = position > 0
+        vodDao.updateProgress(vodId, position, watched)
     }
+
+    override suspend fun updateEpisodeProgress(episodeId: Long, position: Long) {
+        seriesDao.updateEpisodeProgress(episodeId, position, position > 0)
+    }
+
+    // Mapper'lar
+    private fun VodEntity.toDomain() = VodItem(
+        id            = id,   sourceId  = sourceId, name      = name,
+        streamUrl     = streamUrl, posterUrl = posterUrl, backdropUrl = backdropUrl,
+        description   = description, genre = genre, year = year,
+        rating        = rating, duration = duration, director = director,
+        cast          = cast,  language = language, country = country,
+        watchPosition = watchPosition, isWatched = isWatched
+    )
+
+    private fun SeriesEntity.toDomain() = Series(
+        id          = id, sourceId = sourceId, name    = name,
+        posterUrl   = posterUrl, backdropUrl = backdropUrl,
+        description = description, genre = genre, year = year,
+        rating      = rating, director = director, cast = cast,
+        language    = language, country = country
+    )
+
+    private fun EpisodeEntity.toDomain() = Episode(
+        id            = id, seriesId = seriesId, season = season,
+        episode       = episode, title = title, description = description,
+        streamUrl     = streamUrl, thumbnailUrl = thumbnailUrl,
+        duration      = duration, watchPosition = watchPosition, isWatched = isWatched
+    )
 }

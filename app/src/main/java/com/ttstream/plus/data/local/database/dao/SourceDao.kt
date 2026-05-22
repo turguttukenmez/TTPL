@@ -1,6 +1,10 @@
 package com.ttstream.plus.data.local.database.dao
 
-import androidx.room.*
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
 import com.ttstream.plus.data.local.database.entity.SourceEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -8,6 +12,9 @@ import kotlinx.coroutines.flow.Flow
 interface SourceDao {
     @Query("SELECT * FROM sources ORDER BY name ASC")
     fun getAllSources(): Flow<List<SourceEntity>>
+
+    @Query("SELECT * FROM sources ORDER BY name ASC")
+    suspend fun getAllSourcesDirect(): List<SourceEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSource(source: SourceEntity): Long

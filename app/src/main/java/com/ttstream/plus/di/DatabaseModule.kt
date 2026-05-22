@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.ttstream.plus.core.utils.Constants
 import com.ttstream.plus.data.local.database.TTStreamDatabase
 import com.ttstream.plus.data.local.database.dao.*
+import com.ttstream.plus.data.repository.VodRepositoryImpl
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -28,4 +29,13 @@ object DatabaseModule {
     @Provides fun provideFavoriteDao(db: TTStreamDatabase): FavoriteDao = db.favoriteDao()
     @Provides fun provideEpgDao(db: TTStreamDatabase): EpgDao = db.epgDao()
     @Provides fun provideWatchHistoryDao(db: TTStreamDatabase): WatchHistoryDao = db.watchHistoryDao()
+    @Provides fun provideVodDao(db: TTStreamDatabase): VodDao = db.vodDao()
+    @Provides fun provideSeriesDao(db: TTStreamDatabase): SeriesDao = db.seriesDao()
+
+    @Provides
+    @Singleton
+    fun provideVodRepositoryImpl(
+        vodDao: VodDao,
+        seriesDao: SeriesDao
+    ): VodRepositoryImpl = VodRepositoryImpl(vodDao, seriesDao)
 }

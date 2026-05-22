@@ -11,7 +11,6 @@ import com.ttstream.plus.core.designsystem.TTStreamTheme
 import com.ttstream.plus.core.navigation.TTStreamNavGraph
 import dagger.hilt.android.AndroidEntryPoint
 
-// Uygulama ana aktivitesi — Compose ve Navigation başlatılır
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
 
@@ -23,7 +22,11 @@ class MainActivity : ComponentActivity() {
 
             TTStreamTheme(darkTheme = isDarkTheme) {
                 val navController = rememberNavController()
-                TTStreamNavGraph(navController = navController)
+
+                // AppShell: sol menü + içerik
+                AppShell(navController = navController) {
+                    TTStreamNavGraph(navController = navController)
+                }
             }
         }
     }
