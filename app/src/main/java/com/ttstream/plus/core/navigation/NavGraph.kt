@@ -33,10 +33,10 @@ fun TTStreamNavGraph(
     startDestination: String = Screen.Splash.route
 ) {
     NavHost(
-        navController    = navController,
+        navController = navController,
         startDestination = startDestination,
-        enterTransition  = { fadeIn(animationSpec = tween(300)) },
-        exitTransition   = { fadeOut(animationSpec = tween(300)) }
+        enterTransition = { fadeIn(animationSpec = tween(300)) },
+        exitTransition = { fadeOut(animationSpec = tween(300)) }
     ) {
         composable(Screen.Splash.route) {
             SplashScreen(navController = navController)
@@ -57,12 +57,12 @@ fun TTStreamNavGraph(
                 navArgument("channelName") { type = NavType.StringType; defaultValue = "" }
             )
         ) { back ->
-            val streamUrl   = back.arguments?.getString("streamUrl") ?: ""
+            val streamUrl = back.arguments?.getString("streamUrl") ?: ""
             val channelName = back.arguments?.getString("channelName") ?: ""
             PlayerScreen(
-                streamUrl   = streamUrl,
+                streamUrl = streamUrl,
                 channelName = channelName,
-                onBack      = { navController.popBackStack() }
+                navController = navController
             )
         }
         composable(
@@ -70,7 +70,7 @@ fun TTStreamNavGraph(
             arguments = listOf(navArgument("channelId") { type = NavType.LongType })
         ) { back ->
             EpgGridScreen(
-                channelId     = back.arguments?.getLong("channelId") ?: 0L,
+                channelId = back.arguments?.getLong("channelId") ?: 0L,
                 navController = navController
             )
         }
@@ -81,7 +81,10 @@ fun TTStreamNavGraph(
             route = Screen.VodDetail.route,
             arguments = listOf(navArgument("vodId") { type = NavType.LongType })
         ) { back ->
-            VodDetailScreen(vodId = back.arguments?.getLong("vodId") ?: 0L, navController = navController)
+            VodDetailScreen(
+                vodId = back.arguments?.getLong("vodId") ?: 0L,
+                navController = navController
+            )
         }
         composable(Screen.Series.route) {
             SeriesScreen(navController = navController)
@@ -90,7 +93,10 @@ fun TTStreamNavGraph(
             route = Screen.SeriesDetail.route,
             arguments = listOf(navArgument("seriesId") { type = NavType.LongType })
         ) { back ->
-            SeriesDetailScreen(seriesId = back.arguments?.getLong("seriesId") ?: 0L, navController = navController)
+            SeriesDetailScreen(
+                seriesId = back.arguments?.getLong("seriesId") ?: 0L,
+                navController = navController
+            )
         }
         composable(Screen.Search.route) {
             SearchScreen(navController = navController)
@@ -111,7 +117,10 @@ fun TTStreamNavGraph(
             route = Screen.PinEntry.route,
             arguments = listOf(navArgument("target") { type = NavType.StringType })
         ) { back ->
-            PinEntryScreen(target = back.arguments?.getString("target") ?: "", navController = navController)
+            PinEntryScreen(
+                target = back.arguments?.getString("target") ?: "",
+                navController = navController
+            )
         }
         composable(Screen.Settings.route) {
             SettingsScreen(navController = navController)

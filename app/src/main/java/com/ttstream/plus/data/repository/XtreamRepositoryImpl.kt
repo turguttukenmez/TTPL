@@ -25,7 +25,7 @@ class XtreamRepositoryImpl @Inject constructor(
         })
         .build()
 
-    suspend fun loadXtreamChannels(source: Source): Result<Int> {
+    suspend fun loadChannels(source: Source): Result<Int> {
         return try {
             val baseUrl = source.url.trimEnd('/') + "/"
             val retrofit = Retrofit.Builder()
@@ -35,7 +35,10 @@ class XtreamRepositoryImpl @Inject constructor(
                 .build()
             val api = retrofit.create(XtreamApi::class.java)
 
-            val categories = api.getLiveCategories(source.username, source.password)
+            val categories = api.getLiveCategories(
+                username = source.username,
+                password = source.password
+            )
             val allChannels = mutableListOf<Channel>()
 
             categories.forEach { category ->

@@ -1,167 +1,149 @@
 package com.ttstream.plus.data.repository
 
-import com.ttstream.plus.core.utils.Constants
 import com.ttstream.plus.data.local.database.dao.ChannelDao
 import com.ttstream.plus.data.local.database.dao.SourceDao
 import com.ttstream.plus.data.local.database.entity.ChannelEntity
 import com.ttstream.plus.data.local.database.entity.SourceEntity
-import com.ttstream.plus.data.remote.StalkerClient
-import com.ttstream.plus.data.remote.XtreamClient
+import com.ttstream.plus.data.remote.api.XtreamClient
 import com.ttstream.plus.data.remote.parser.M3UParser
+import com.ttstream.plus.domain.model.Channel
 import com.ttstream.plus.domain.model.Source
 import com.ttstream.plus.domain.repository.SourceRepository
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.logging.HttpLoggingInterceptor
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
 class SourceRepositoryImpl @Inject constructor(
-    private val sourceDao     : SourceDao,
-    private val channelDao    : ChannelDao,
-    private val m3uParser     : M3UParser,
-    private val xtreamClient  : XtreamClient,
-    private val stalkerClient : StalkerClient,
-    private val okHttpClient  : OkHttpClient
+    private val sourceDao: SourceDao,
+    private val channelDao: ChannelDao,
+    private val m3uParser: M3UParser,
+    private val xtreamClient: XtreamClient
 ) : SourceRepository {
+
+    private val okHttpClient = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .addInterceptor(HttpLoggingInterceptor().apply {
+            level = HttpLoggingInterceptor.Level.NONE
+        })
+        .build()
 
     override fun getAllSources(): Flow<List<Source>> =
         sourceDao.getAllSources().map { list -> list.map { it.toDomain() } }
 
-    override suspend fun addSource(source: Source): Long = withContext(Dispatchers.IO) {
+    override suspend fun addSource(source: Source): Long {
         val id = sourceDao.insertSource(source.toEntity())
-        // Kaynağı hemen yükle
         refreshSource(id)
-        id
+        return id
     }
 
-    override suspend fun updateSource(source: Source) = withContext(Dispatchers.IO) {
+    override suspend fun updateSource(source: Source) {
         sourceDao.updateSource(source.toEntity())
     }
 
-    override suspend fun deleteSource(id: Long) = withContext(Dispatchers.IO) {
+    override suspend fun deleteSource(id: Long) {
         sourceDao.deleteSource(id)
         channelDao.deleteChannelsBySource(id)
     }
 
-    override suspend fun refreshSource(id: Long): Result<Unit> = withContext(Dispatchers.IO) {
-        val entity = sourceDao.getSourceById(id)
-            ?: return@withContext Result.failure(Exception("Source not found"))
-        when (entity.type) {
-            Constants.SOURCE_M3U     -> refreshM3u(entity)
-            Constants.SOURCE_XTREAM  -> refreshXtream(entity)
-            Constants.SOURCE_STALKER -> refreshStalker(entity)
-            else                     -> Result.failure(Exception("Unknown source type"))
+    override suspend fun refreshSource(id: Long): Result<Unit> {
+        return try {
+            val entity = sourceDao.getSourceById(id)
+                ?: return Result.failure(Exception("Source not found"))
+            when (entity.type) {
+                "m3u" -> refreshM3u(entity)
+                "xtream" -> refreshXtream(entity)
+                else -> Result.failure(Exception("Unknown source type"))
+            }
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
-    // M3U listesini indir ve parse et
-    private suspend fun refreshM3u(entity: SourceEntity): Result<Unit> = runCatching {
-        val request  = Request.Builder().url(entity.url).build()
-        val response = okHttpClient.newCall(request).execute()
-        if (!response.isSuccessful) error("HTTP ${response.code}")
-        val content  = response.body?.string() ?: error("Empty M3U response")
-        val channels = m3uParser.parse(content, entity.id)
-        saveChannels(entity.id, channels.map { ch ->
-            ChannelEntity(
-                sourceId   = ch.sourceId,
-                name       = ch.name,
-                streamUrl  = ch.streamUrl,
-                logoUrl    = ch.logoUrl,
-                groupTitle = ch.groupTitle,
-                tvgId      = ch.tvgId,
-                tvgName    = ch.tvgName,
-                sortOrder  = ch.sortOrder
-            )
-        })
-        sourceDao.updateSource(entity.copy(lastUpdated = System.currentTimeMillis()))
-    }
-
-    // Xtream Codes API'den kanal çek
-    private suspend fun refreshXtream(entity: SourceEntity): Result<Unit> = runCatching {
-        // Önce kimlik doğrula
-        xtreamClient.authenticate(entity.url, entity.username, entity.password)
-            .getOrThrow()
-
-        // Kategorileri al
-        val categories = xtreamClient.getLiveCategories(entity.url, entity.username, entity.password)
-            .getOrElse { emptyList() }
-
-        // Tüm kanalları al
-        val streams = xtreamClient.getLiveStreams(entity.url, entity.username, entity.password)
-            .getOrThrow()
-
-        // Kategori id → name map
-        val catMap = categories.associate { it.categoryId to it.categoryName }
-
-        val channelEntities = streams.mapIndexed { index, stream ->
-            val streamUrl = xtreamClient.buildStreamUrl(
-                serverUrl  = entity.url,
-                username   = entity.username,
-                password   = entity.password,
-                streamId   = stream.streamId
-            )
-            ChannelEntity(
-                sourceId   = entity.id,
-                name       = stream.name,
-                streamUrl  = streamUrl,
-                logoUrl    = stream.streamIcon,
-                groupTitle = catMap[stream.categoryId] ?: "",
-                tvgId      = stream.epgChannelId,
-                tvgName    = stream.name,
-                sortOrder  = index
-            )
+    private suspend fun refreshM3u(entity: SourceEntity): Result<Unit> {
+        return try {
+            val request = Request.Builder().url(entity.url).build()
+            val response = okHttpClient.newCall(request).execute()
+            val content = response.body?.string()
+                ?: return Result.failure(Exception("Empty response"))
+            val channels = m3uParser.parse(content, entity.id)
+            channelDao.deleteChannelsBySource(entity.id)
+            channelDao.insertChannels(channels.map { it.toEntity() })
+            sourceDao.updateSource(entity.copy(lastUpdated = System.currentTimeMillis()))
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
-
-        saveChannels(entity.id, channelEntities)
-        sourceDao.updateSource(entity.copy(lastUpdated = System.currentTimeMillis()))
     }
 
-    // Stalker Portal'dan kanal çek
-    private suspend fun refreshStalker(entity: SourceEntity): Result<Unit> = runCatching {
-        // MAC adresi username alanında saklanır
-        stalkerClient.authenticate(entity.url, entity.username).getOrThrow()
+    private suspend fun refreshXtream(entity: SourceEntity): Result<Unit> = coroutineScope {
+        try {
+            val result = xtreamClient.getLiveCategories(entity.url, entity.username, entity.password)
+            val categories = result.getOrElse { return@coroutineScope Result.failure(it) }
+            val allChannels = mutableListOf<ChannelEntity>()
 
-        val channels = stalkerClient.getChannels(entity.url, entity.username).getOrThrow()
+            categories.map { category ->
+                async {
+                    val streamsResult = xtreamClient.getLiveStreams(
+                        entity.url, entity.username, entity.password, category.categoryId
+                    )
+                    streamsResult.getOrDefault(emptyList()).map { stream ->
+                        ChannelEntity(
+                            sourceId = entity.id,
+                            name = stream.name,
+                            streamUrl = xtreamClient.buildStreamUrl(
+                                entity.url, entity.username, entity.password, stream.streamId
+                            ),
+                            logoUrl = stream.streamIcon ?: "",
+                            groupTitle = category.categoryName,
+                            tvgId = stream.epgChannelId ?: "",
+                            tvgName = stream.name,
+                            sortOrder = 0
+                        )
+                    }
+                }
+            }.awaitAll().forEach { channels ->
+                allChannels.addAll(channels)
+            }
 
-        val channelEntities = channels.mapIndexed { index, ch ->
-            ChannelEntity(
-                sourceId   = entity.id,
-                name       = ch.name,
-                streamUrl  = ch.cmdUrl, // Ham cmd — oynatıcı resolve eder
-                logoUrl    = ch.logoUrl,
-                groupTitle = ch.category,
-                tvgId      = ch.id,
-                tvgName    = ch.name,
-                sortOrder  = index
-            )
-        }
+            allChannels.forEachIndexed { index, channel ->
+                allChannels[index] = channel.copy(sortOrder = index)
+            }
 
-        saveChannels(entity.id, channelEntities)
-        sourceDao.updateSource(entity.copy(lastUpdated = System.currentTimeMillis()))
-    }
-
-    // Eski kanalları sil, yenileri kaydet
-    private suspend fun saveChannels(sourceId: Long, channels: List<ChannelEntity>) {
-        channelDao.deleteChannelsBySource(sourceId)
-        if (channels.isNotEmpty()) {
-            channelDao.insertChannels(channels)
+            channelDao.deleteChannelsBySource(entity.id)
+            channelDao.insertChannels(allChannels)
+            sourceDao.updateSource(entity.copy(lastUpdated = System.currentTimeMillis()))
+            Result.success(Unit)
+        } catch (e: Exception) {
+            Result.failure(e)
         }
     }
 
     private fun SourceEntity.toDomain() = Source(
         id = id, name = name, type = type, url = url,
-        username = username, password = password,
-        epgUrl = epgUrl, isActive = isActive, lastUpdated = lastUpdated
+        username = username, password = password, epgUrl = epgUrl,
+        isActive = isActive, lastUpdated = lastUpdated
     )
 
     private fun Source.toEntity() = SourceEntity(
         id = id, name = name, type = type, url = url,
-        username = username, password = password,
-        epgUrl = epgUrl, isActive = isActive, lastUpdated = lastUpdated
+        username = username, password = password, epgUrl = epgUrl,
+        isActive = isActive, lastUpdated = lastUpdated
+    )
+
+    private fun Channel.toEntity() = ChannelEntity(
+        id = id, sourceId = sourceId, name = name, streamUrl = streamUrl,
+        logoUrl = logoUrl, groupTitle = groupTitle, tvgId = tvgId,
+        tvgName = tvgName, isFavorite = isFavorite, isLocked = isLocked,
+        sortOrder = sortOrder
     )
 }

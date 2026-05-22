@@ -1,29 +1,56 @@
 package com.ttstream.plus.data.remote.api
 
-import com.ttstream.plus.data.remote.dto.*
+import com.ttstream.plus.data.remote.dto.XtreamCategory
+import com.ttstream.plus.data.remote.dto.XtreamLiveStream
+import com.ttstream.plus.data.remote.dto.XtreamSeries
+import com.ttstream.plus.data.remote.dto.XtreamVod
 import retrofit2.http.GET
 import retrofit2.http.Query
-import retrofit2.http.Url
 
 interface XtreamApi {
 
-    @GET
-    suspend fun authenticate(
-        @Url url: String
-    ): XtreamAuthResponse
+    @GET("player_api.php")
+    suspend fun getLiveCategories(
+        @Query("username") username: String,
+        @Query("password") password: String,
+        @Query("action") action: String = "get_live_categories"
+    ): List<XtreamCategory>
 
-    @GET
-    suspend fun getLiveCategories(@Url url: String): List<XtreamCategory>
+    @GET("player_api.php")
+    suspend fun getLiveStreams(
+        @Query("username") username: String,
+        @Query("password") password: String,
+        @Query("action") action: String = "get_live_streams",
+        @Query("category_id") categoryId: String
+    ): List<XtreamLiveStream>
 
-    @GET
-    suspend fun getLiveStreams(@Url url: String): List<XtreamLiveStream>
+    @GET("player_api.php")
+    suspend fun getVodCategories(
+        @Query("username") username: String,
+        @Query("password") password: String,
+        @Query("action") action: String = "get_vod_categories"
+    ): List<XtreamCategory>
 
-    @GET
-    suspend fun getVodCategories(@Url url: String): List<XtreamCategory>
+    @GET("player_api.php")
+    suspend fun getVodStreams(
+        @Query("username") username: String,
+        @Query("password") password: String,
+        @Query("action") action: String = "get_vod_streams",
+        @Query("category_id") categoryId: String
+    ): List<XtreamVod>
 
-    @GET
-    suspend fun getVodStreams(@Url url: String): List<XtreamVod>
+    @GET("player_api.php")
+    suspend fun getSeriesCategories(
+        @Query("username") username: String,
+        @Query("password") password: String,
+        @Query("action") action: String = "get_series_categories"
+    ): List<XtreamCategory>
 
-    @GET
-    suspend fun getSeries(@Url url: String): List<XtreamSeries>
+    @GET("player_api.php")
+    suspend fun getSeries(
+        @Query("username") username: String,
+        @Query("password") password: String,
+        @Query("action") action: String = "get_series",
+        @Query("category_id") categoryId: String
+    ): List<XtreamSeries>
 }

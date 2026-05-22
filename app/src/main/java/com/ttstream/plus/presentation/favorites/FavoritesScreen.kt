@@ -28,7 +28,6 @@ import androidx.navigation.NavController
 import com.ttstream.plus.core.designsystem.TTColors
 import com.ttstream.plus.core.navigation.Screen
 import com.ttstream.plus.core.ui.components.ChannelLogo
-import com.ttstream.plus.core.ui.components.FocusableItem
 import com.ttstream.plus.core.ui.components.LoadingIndicator
 import com.ttstream.plus.core.ui.components.TTCard
 import com.ttstream.plus.presentation.livetv.LiveTvViewModel
@@ -78,33 +77,31 @@ fun FavoritesScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 items(favorites) { channel ->
-                    FocusableItem(
-                        onClick = {
-                            navController.navigate(
-                                Screen.Player.createRoute(channel.id)
-                            )
-                        }
-                    ) {
-                        TTCard(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                ChannelLogo(
-                                    logoUrl = channel.logoUrl,
-                                    channelName = channel.name,
-                                    size = 64.dp
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    channel.name,
-                                    color = TTColors.TextPrimary,
-                                    fontSize = 12.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
+                    TTCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                navController.navigate(
+                                    Screen.Player.createRoute(channel.streamUrl, channel.name)
                                 )
                             }
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            ChannelLogo(
+                                logoUrl = channel.logoUrl,
+                                channelName = channel.name,
+                                size = 64.dp
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                channel.name,
+                                color = TTColors.TextPrimary,
+                                fontSize = 12.sp,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 }
